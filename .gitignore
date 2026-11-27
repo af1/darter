@@ -20,3 +20,6 @@ Darter-v*.zip
 # Local tooling, not part of the project
 .claude/
 SKILL.md
+
+# Third-party source kept locally for reference -- not part of Darter.
+tinycast/
