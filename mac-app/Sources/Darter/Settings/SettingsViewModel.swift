@@ -55,6 +55,13 @@ final class SettingsViewModel: ObservableObject {
         commit()
     }
 
+    func setWheelKey(_ key: KeyBinding?, for slider: SliderBinding) {
+        guard let i = index(of: slider) else { return }
+        if let key { stealKey(key, except: Self.wheelSlot(slider)) }
+        config.sliders[i].wheelKey = key
+        commit()
+    }
+
     func setDecreaseKey(_ key: KeyBinding?, for slider: SliderBinding) {
         guard let i = index(of: slider) else { return }
         if let key { stealKey(key, except: Self.decSlot(slider)) }
@@ -107,6 +114,7 @@ final class SettingsViewModel: ObservableObject {
         }
     }
 
+    static func wheelSlot(_ slider: SliderBinding) -> String { "\(slider.paramName).wheel" }
     static func decSlot(_ slider: SliderBinding) -> String { "\(slider.paramName).dec" }
     static func incSlot(_ slider: SliderBinding) -> String { "\(slider.paramName).inc" }
     static func toolSlot(_ tool: ToolBinding) -> String { "tool.\(tool.toolName)" }
@@ -126,6 +134,16 @@ final class SettingsViewModel: ObservableObject {
     /// that already holds it shouldn't flash that same field.
     private func stealKey(_ key: KeyBinding, except: String) {
         for i in config.sliders.indices {
+            // Tools are shared, but the two slider layouts are independent.
+            let shared = except.hasPrefix("tool.")
+            if shared || config.sliderMode == .mouseWheel {
+                let wheel = Self.wheelSlot(config.sliders[i])
+                if wheel != except, config.sliders[i].wheelKey == key {
+                    config.sliders[i].wheelKey = nil
+                    stolenPulses[wheel] = UUID()
+                }
+            }
+            guard shared || config.sliderMode == .dualKey else { continue }
             let dec = Self.decSlot(config.sliders[i])
             if dec != except, config.sliders[i].decreaseKey == key {
                 config.sliders[i].decreaseKey = nil

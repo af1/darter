@@ -20,9 +20,9 @@ final class EventTapManager {
     /// frontmost app); false to let it propagate normally.
     var onKeyDown: ((_ keyCode: UInt16, _ shiftHeld: Bool, _ optionHeld: Bool, _ commandHeld: Bool, _ controlHeld: Bool, _ isAutorepeat: Bool) -> Bool)?
 
-    /// Observation only -- keyUps always pass through. Used to stop the
-    /// arrow-key navigation timer the moment the key is released.
-    var onKeyUp: ((_ keyCode: UInt16) -> Void)?
+    var onKeyUp: ((_ keyCode: UInt16) -> Bool)?
+    var onScroll: ((CGEvent) -> Bool)?
+    var onInterrupted: (() -> Void)?
 
     // CGEventTapCallBack must be a context-free C function pointer, so it
     // can't capture `self`. A single-instance static reference stands in for
@@ -87,6 +87,7 @@ final class EventTapManager {
     /// polling).
     func suspend() {
         guard let tap = eventTap, !isSuspended else { return }
+        onInterrupted?()
         isSuspended = true
         CGEvent.tapEnable(tap: tap, enable: false)
     }
@@ -113,9 +114,9 @@ final class EventTapManager {
     }
 
     private func createTap() {
-        // keyUp is observation-only (always passed through); it exists so
-        // held-arrow navigation can stop the instant the key is released.
-        let mask = CGEventMask((1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue))
+        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+            | CGEventMask(1 << CGEventType.keyUp.rawValue)
+            | CGEventMask(1 << CGEventType.scrollWheel.rawValue)
         EventTapManager.activeInstance = self
 
         guard let tap = CGEvent.tapCreate(
@@ -161,6 +162,7 @@ final class EventTapManager {
         }
 
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            instance.onInterrupted?()
             // Same guard as checkHealth(): a deliberate suspend must not be
             // undone here. (tapDisabledByUserInput can fire as a result of
             // our own tapEnable(false) call.)
@@ -171,7 +173,12 @@ final class EventTapManager {
         }
 
         if type == .keyUp {
-            instance.onKeyUp?(UInt16(event.getIntegerValueField(.keyboardEventKeycode)))
+            if instance.onKeyUp?(UInt16(event.getIntegerValueField(.keyboardEventKeycode))) == true { return nil }
+            return Unmanaged.passRetained(event)
+        }
+
+        if type == .scrollWheel {
+            if instance.onScroll?(event) == true { return nil }
             return Unmanaged.passRetained(event)
         }
 

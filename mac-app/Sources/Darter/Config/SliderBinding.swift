@@ -11,6 +11,7 @@ struct SliderBinding: Codable, Identifiable, Equatable {
     /// files but a relative -100…100 scale on non-raw ones, where the raw
     /// step is far too large. nil means "same amount regardless of format".
     var relativeAmount: Double? = nil
+    var wheelKey: KeyBinding? = nil
     var decreaseKey: KeyBinding?
     var increaseKey: KeyBinding?
 }

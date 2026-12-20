@@ -1,15 +1,12 @@
 # Darter
 
-**Keyboard shortcuts for Adobe Lightroom Classic.** Nudge Develop sliders, open
-tools, and apply presets without touching the mouse — edit the way power users
-drive a spreadsheet, hands never leaving the keys.
+**Shortcuts for Adobe Lightroom Classic.** Adjust Develop sliders with paired
+keys or hold one key and scroll. Open tools and apply presets from the keyboard.
 
-Darter is a spiritual successor to VSCO Keys, the free Lightroom shortcut tool
-that was discontinued years ago. It's an independent, open-source project built
-from scratch on Adobe's public Lightroom SDK — not affiliated with, endorsed by,
-or derived from VSCO or any other company's software.
+Darter is an independent, open-source project built with Adobe’s public Lightroom SDK.
 
-Requires **Lightroom Classic** (not the cloud "Lightroom" app) and **macOS 13+**.
+Requires **Lightroom Classic** and an **Apple silicon Mac running macOS 13 or later**
+for the downloadable build.
 
 ---
 
@@ -17,26 +14,39 @@ Requires **Lightroom Classic** (not the cloud "Lightroom" app) and **macOS 13+**
 
 | | |
 |---|---|
-| **Sliders** | Tap a key to nudge Temperature, Exposure, Contrast, Highlights, Shadows, etc. by a configurable amount. Hold a modifier for finer or coarser steps. |
+| **Sliders** | Press paired keys or hold one key and scroll to adjust a Develop slider. Hold a modifier for finer or coarser steps. |
 | **Tools** | One key each for Crop, Auto Straighten, Rotate Crop Aspect, Reset Crop, White Balance picker, Remove, Masking. |
 | **Presets** | Assign any Develop preset to ⌘1–⌘0 and apply it instantly. |
 | **Profiles** | Bundled starter layouts, plus import/export so you can back up or share a setup. |
 
-No mouse movement, no typing into slider fields, and no per-session "binding"
-step when Lightroom launches.
+### Slider modes
+
+Choose one mode in **Settings → Sliders**. Each mode remembers its own keys.
+Both use the same step sizes and modifiers. Tool and preset shortcuts work in either mode.
+
+- **Dual Key Mode** is the default. Press one key to decrease and another to increase.
+- **Mouse Wheel Mode** uses one key per slider. For example, hold **Q** and roll
+  the wheel up to warm the photo or down to cool it. You can also scroll on a
+  trackpad. A small toast shows the active slider near the bottom of the screen.
+  Release the key to resume normal scrolling. A quick tap without
+  scrolling invokes Lightroom’s usual shortcut.
+
+Release the **Crop Angle** key after scrolling to confirm the crop. In either
+mode, tap **Crop** (Tab by default) to leave it open, or hold it while cropping
+and release to confirm.
 
 ### Default shortcuts
 
-| Slider | Decrease | Increase | Step |
-|---|---|---|---|
-| Temperature | Q | W | 100 |
-| Tint | A | S | 3 |
-| Exposure | E | R | 0.1 |
-| Contrast | D | F | 10 |
-| Highlights | Z | X | 10 |
-| Shadows | C | V | 10 |
-| Saturation | B | N | 10 |
-| Crop Angle | - | = | 0.5 |
+| Slider | Decrease | Increase | Hold Key | Step |
+|---|---|---|---|---|
+| Temperature | Q | W | Q | 100 |
+| Tint | A | S | A | 3 |
+| Exposure | E | R | E | 0.1 |
+| Contrast | D | F | D | 10 |
+| Highlights | Z | X | Z | 10 |
+| Shadows | C | V | C | 10 |
+| Saturation | B | N | B | 10 |
+| Crop Angle | - | = | - | 0.5 |
 
 | Tool | Key |
 |---|---|
@@ -210,6 +220,5 @@ the Swift side is a standard SwiftUI + AppKit menu bar app with no dependencies.
 [MIT](LICENSE) — use it, fork it, modify it, share it. Provided as-is, with no
 warranty and no support.
 
-Lightroom, Lightroom Classic, and Adobe are trademarks of Adobe Inc. VSCO is a
-trademark of Visual Supply Company. This project is independent and unaffiliated
-with either.
+Lightroom, Lightroom Classic, and Adobe are trademarks of Adobe Inc.
+Darter is independent and unaffiliated with Adobe.

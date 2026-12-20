@@ -1,6 +1,11 @@
 import Foundation
 
+enum SliderMode: String, Codable {
+    case dualKey, mouseWheel
+}
+
 struct AppConfig: Equatable {
+    var sliderMode: SliderMode = .dualKey
     var sliders: [SliderBinding]
     var tools: [ToolBinding]
     var presetSlots: [PresetSlot]
@@ -20,20 +25,28 @@ struct AppConfig: Equatable {
     static let `default` = AppConfig(
         sliders: [
             SliderBinding(displayName: "Temperature", paramName: "Temperature", amount: 100, relativeAmount: 3,
+                           wheelKey: KeyBinding(keyCode: KeyCode.q),
                            decreaseKey: KeyBinding(keyCode: KeyCode.q), increaseKey: KeyBinding(keyCode: KeyCode.w)),
             SliderBinding(displayName: "Tint", paramName: "Tint", amount: 3, relativeAmount: 3,
+                           wheelKey: KeyBinding(keyCode: KeyCode.a),
                            decreaseKey: KeyBinding(keyCode: KeyCode.a), increaseKey: KeyBinding(keyCode: KeyCode.s)),
             SliderBinding(displayName: "Exposure", paramName: "Exposure", amount: 0.1,
+                           wheelKey: KeyBinding(keyCode: KeyCode.e),
                            decreaseKey: KeyBinding(keyCode: KeyCode.e), increaseKey: KeyBinding(keyCode: KeyCode.r)),
             SliderBinding(displayName: "Contrast", paramName: "Contrast", amount: 10,
+                           wheelKey: KeyBinding(keyCode: KeyCode.d),
                            decreaseKey: KeyBinding(keyCode: KeyCode.d), increaseKey: KeyBinding(keyCode: KeyCode.f)),
             SliderBinding(displayName: "Highlights", paramName: "Highlights", amount: 10,
+                           wheelKey: KeyBinding(keyCode: KeyCode.z),
                            decreaseKey: KeyBinding(keyCode: KeyCode.z), increaseKey: KeyBinding(keyCode: KeyCode.x)),
             SliderBinding(displayName: "Shadows", paramName: "Shadows", amount: 10,
+                           wheelKey: KeyBinding(keyCode: KeyCode.c),
                            decreaseKey: KeyBinding(keyCode: KeyCode.c), increaseKey: KeyBinding(keyCode: KeyCode.v)),
             SliderBinding(displayName: "Saturation", paramName: "Saturation", amount: 10,
+                           wheelKey: KeyBinding(keyCode: KeyCode.b),
                            decreaseKey: KeyBinding(keyCode: KeyCode.b), increaseKey: KeyBinding(keyCode: KeyCode.n)),
             SliderBinding(displayName: "Crop Angle", paramName: "CropAngle", amount: 0.5,
+                           wheelKey: KeyBinding(keyCode: KeyCode.minus),
                            decreaseKey: KeyBinding(keyCode: KeyCode.minus), increaseKey: KeyBinding(keyCode: KeyCode.equals)),
         ],
         tools: [
@@ -73,16 +86,28 @@ struct AppConfig: Equatable {
 
 extension AppConfig: Codable {
     private enum CodingKeys: String, CodingKey {
-        case sliders, tools, presetSlots, masterToggleKey, masterEnabled, smallMultiplier, largeMultiplier
+        case sliderMode, sliders, tools, presetSlots, masterToggleKey, masterEnabled, smallMultiplier, largeMultiplier
         case smallMultiplierModifier, largeMultiplierModifier
         case arrowNavMode, arrowNavPhotosPerSecond
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        sliderMode = try container.decodeIfPresent(SliderMode.self, forKey: .sliderMode) ?? .dualKey
         sliders = try container.decode([SliderBinding].self, forKey: .sliders)
         // Older saved configs predate the "tools" section entirely.
         tools = try container.decodeIfPresent([ToolBinding].self, forKey: .tools) ?? AppConfig.default.tools
+        // Missing mode identifies legacy files. Preserve deliberately cleared
+        // wheel keys when loading a newer file.
+        if !container.contains(.sliderMode) {
+            for i in sliders.indices {
+                let name = sliders[i].paramName
+                if let key = Self.default.sliders.first(where: { $0.paramName == name })?.wheelKey,
+                   !tools.contains(where: { $0.key == key }) {
+                    sliders[i].wheelKey = key
+                }
+            }
+        }
         // Older configs predate preset slots; seed the 10 empty ones.
         presetSlots = try container.decodeIfPresent([PresetSlot].self, forKey: .presetSlots) ?? PresetSlot.emptySlots
         masterToggleKey = try container.decode(KeyBinding.self, forKey: .masterToggleKey)
@@ -98,6 +123,7 @@ extension AppConfig: Codable {
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(sliderMode, forKey: .sliderMode)
         try container.encode(sliders, forKey: .sliders)
         try container.encode(tools, forKey: .tools)
         try container.encode(presetSlots, forKey: .presetSlots)

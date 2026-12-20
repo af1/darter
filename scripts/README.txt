@@ -1,11 +1,25 @@
-Darter — keyboard shortcuts for Lightroom Classic
+Darter 0.7.0 — Shortcuts for Lightroom Classic
 ======================================================
 
-Nudge Develop sliders, open tools, and apply presets from the keyboard — no
-mouse, no clicking into fields.
+Try Mouse Wheel Mode
+--------------------
+Once you’ve installed Darter, click its menu bar icon and choose
+Settings > Sliders > Mouse Wheel Mode. Open a photo in Develop.
 
-Requires Adobe Lightroom CLASSIC (not the cloud "Lightroom" app), macOS 13 or
-newer.
+Hold Q and scroll up to warm the photo or down to cool it. Release Q
+to scroll normally. Try E for Exposure or A for Tint. You can use a
+mouse wheel or trackpad anywhere over the photo.
+
+A small label shows which slider you’re adjusting. Hold Option for
+smaller steps or Shift for larger ones. A quick tap still runs
+Lightroom’s usual shortcut.
+
+Prefer two keys per slider? Choose Dual Key Mode, the default.
+Each mode remembers its keys. Tool shortcuts work in both.
+
+Requires Lightroom Classic and an Apple silicon Mac with macOS 13 or later.
+If you already have Darter 0.6.5, quit Darter, replace Darter.app in
+Applications and reopen it. You can keep your existing plug-in.
 
 There are two pieces to install: a small Lightroom plugin, and the menu bar
 app. About 3 minutes total.
@@ -14,10 +28,10 @@ app. About 3 minutes total.
 -------------------------------------------------------------------
 STEP 1 — Install the Lightroom plugin
 -------------------------------------------------------------------
-1. Open Lightroom Classic.
+1. Move Darter.lrdevplugin to a permanent folder and open Lightroom Classic.
 2. File > Plug-in Manager.
 3. Click "Add" (bottom left).
-4. Select the "Darter.lrdevplugin" folder included in this zip.
+4. Select Darter.lrdevplugin in its permanent folder.
 5. Click "Done".
 
 Keep the .lrdevplugin folder somewhere permanent (not the Downloads folder,
@@ -73,16 +87,25 @@ macOS should prompt you the first time. If it doesn't:
 -------------------------------------------------------------------
 STEP 4 — Try it
 -------------------------------------------------------------------
-1. In Lightroom Classic, open a photo in the Develop module.
-2. Press Q or W — the Temperature slider should move.
-
-Click the menu bar icon > Settings to see and change every shortcut.
+1. Open a photo in Lightroom Classic’s Develop module.
+2. In Dual Key Mode, press Q or W to adjust Temperature.
+3. To try scrolling, follow “Try Mouse Wheel Mode” at the top of this file.
 
 
 -------------------------------------------------------------------
 Default shortcuts
 -------------------------------------------------------------------
-Sliders (decrease / increase):
+Choose one slider mode in Settings > Sliders. Tools keep their usual keys.
+
+Mouse Wheel Mode
+  Hold a key and scroll up to increase or down to decrease. Release to
+  scroll normally. A toast shows which slider you’re adjusting.
+  A quick tap runs Lightroom's usual shortcut.
+
+  Q Temperature    A Tint       E Exposure      D Contrast
+  Z Highlights     C Shadows    B Saturation    - Crop Angle
+
+Dual Key Mode (default, decrease / increase)
 
   Temperature   Q / W     (step: 100)
   Tint          A / S     (step: 3)
@@ -93,12 +116,16 @@ Sliders (decrease / increase):
   Saturation    B / N     (step: 10)
   Crop Angle    - / =     (step: 0.5)
 
+Both modes use the same step sizes and modifiers.
   Hold Option  = smaller change (x0.5)
   Hold Shift   = larger change  (x2.5)
   Shift+Esc    = turn all shortcuts on/off
 
   Both modifier keys are configurable (Settings > Sliders). Set one to None
   or Control to free up e.g. Option+letter for another app.
+
+Release Crop Angle after scrolling to confirm the crop. Hold the Crop tool
+key and release to confirm, or tap it to leave Crop open.
 
 Tools:
 

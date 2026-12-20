@@ -79,3 +79,21 @@ final class HotkeyMatcherTests: XCTestCase {
         XCTAssertNil(match(KeyCode.b, option: true))
     }
 }
+
+extension HotkeyMatcherTests {
+    func testOnlySelectedSliderLayoutMatches() {
+        XCTAssertEqual(match(KeyCode.q), .adjustSlider(paramName: "Temperature", delta: -100, relativeDelta: -3))
+        XCTAssertNil(match(KeyCode.one))
+        config.sliderMode = .mouseWheel
+        let keys = [KeyCode.q, KeyCode.a, KeyCode.e, KeyCode.d, KeyCode.z, KeyCode.c, KeyCode.b, KeyCode.minus]
+        XCTAssertEqual(config.sliders.count, keys.count)
+        for (key, slider) in zip(keys, config.sliders) {
+            XCTAssertEqual(match(key), .holdSlider(slider))
+        }
+        XCTAssertNil(match(KeyCode.w))
+        XCTAssertEqual(match(KeyCode.tab), .activateTool(toolName: "Crop"))
+        XCTAssertEqual(match(KeyCode.tab, shift: true), .activateTool(toolName: "RotateCropAspect"))
+        config.masterEnabled = false
+        XCTAssertNil(match(KeyCode.q))
+    }
+}

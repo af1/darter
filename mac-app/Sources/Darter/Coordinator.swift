@@ -19,6 +19,7 @@ final class Coordinator {
     private(set) var config: AppConfig {
         didSet {
             guard config != oldValue else { return }
+            cancelHolds()
             configStore.save(config)
             statusItemController?.refresh()
             settingsWindowController?.syncConfig(config)
@@ -40,11 +41,26 @@ final class Coordinator {
         }
         eventTap.onKeyUp = { [weak self] keyCode in
             self?.stopArrowNavigation(keyCode: keyCode)
+            guard let self else { return false }
+            if let crop = self.cropHold, crop.code == keyCode {
+                self.cropHold = nil
+                if ProcessInfo.processInfo.systemUptime - crop.started >= WheelHold.tapDuration {
+                    self.confirmCrop()
+                }
+                return true
+            }
+            return self.releaseWheelKey(keyCode)
+        }
+        frontmostTracker.onActivation = { [weak self] in self?.cancelHolds() }
+        eventTap.onInterrupted = { [weak self] in self?.cancelHolds() }
+        eventTap.onScroll = { [weak self] event in
+            self?.handleScroll(event) ?? false
         }
         eventTap.start()
     }
 
     func stop() {
+        cancelHolds()
         eventTap.stop()
     }
 
@@ -198,7 +214,92 @@ final class Coordinator {
         navTimer = nil
     }
 
+    private var cropHold: (code: UInt16, started: TimeInterval)?
+    private var pendingCrop: UUID?
+
+    private func cancelHolds() {
+        wheelHold = nil
+        cropHold = nil
+        pendingCrop = nil
+    }
+
+    private func confirmCrop() {
+        guard let pid = frontmostTracker.processID else { return }
+        let request = UUID()
+        pendingCrop = request
+        // Allow Lightroom to process the last URL before committing. The AX
+        // tree walk can be slow, so keep it off the event tap's run loop.
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            guard LightroomUIAutomation.isCropToolActive(pid: pid) else { return }
+            DispatchQueue.main.async {
+                guard let self, self.pendingCrop == request,
+                      self.frontmostTracker.bundleID == HotkeyMatcher.lightroomBundleID,
+                      self.frontmostTracker.processID == pid,
+                      !FocusedElementChecker.shouldPassThrough(lightroomPID: pid) else { return }
+                self.pendingCrop = nil
+                KeySynthesizer.postKey(KeyCode.returnKey, toPid: pid)
+            }
+        }
+    }
+
+    // MARK: Hold and scroll
+
+    private var sliderToast: SliderToast?
+    private var wheelHold: WheelHold? {
+        didSet {
+            if oldValue != nil && wheelHold == nil { sliderToast?.hide() }
+        }
+    }
+
+    private func scheduleToast(for hold: WheelHold, delay: TimeInterval) {
+        // Keep window creation and display queries out of the synchronous tap.
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, self.wheelHold?.started == hold.started,
+                  let pid = self.frontmostTracker.processID else { return }
+            if self.sliderToast == nil { self.sliderToast = SliderToast() }
+            self.sliderToast?.show(hold.slider.displayName, pid: pid)
+        }
+    }
+
+    private func releaseWheelKey(_ code: UInt16) -> Bool {
+        guard let hold = wheelHold, hold.binding.keyCode == code else { return false }
+        wheelHold = nil
+        if hold.shouldConfirmCrop {
+            confirmCrop()
+        } else if hold.shouldReplayTap(), frontmostTracker.bundleID == HotkeyMatcher.lightroomBundleID,
+           let pid = frontmostTracker.processID, !FocusedElementChecker.shouldPassThrough(lightroomPID: pid) {
+            // PID-targeted events bypass the session tap, as in arrow navigation.
+            KeySynthesizer.postKey(code, toPid: pid, flags: hold.flags)
+        }
+        return true
+    }
+
+    private func handleScroll(_ event: CGEvent) -> Bool {
+        guard let hold = wheelHold, frontmostTracker.bundleID == HotkeyMatcher.lightroomBundleID,
+              let pid = frontmostTracker.processID, let scroll = NSEvent(cgEvent: event),
+              scroll.scrollingDeltaY != 0, abs(scroll.scrollingDeltaY) >= abs(scroll.scrollingDeltaX),
+              let scale = HotkeyMatcher.wheelScale(config: config, binding: hold.binding, flags: event.flags)
+        else { return false }
+        guard scroll.momentumPhase.isEmpty else { return hold.didScroll }
+        guard !FocusedElementChecker.shouldPassThrough(lightroomPID: pid) else {
+            wheelHold = nil
+            return false
+        }
+        let direction = scroll.isDirectionInvertedFromDevice ? -1.0 : 1.0
+        guard let steps = wheelHold?.steps(delta: scroll.scrollingDeltaY * direction,
+                                           precise: scroll.hasPreciseScrollingDeltas) else { return false }
+        if !hold.didScroll { scheduleToast(for: hold, delay: 0) }
+        if steps != 0 {
+            let factor = steps * scale
+            LightroomURLSender.send(paramName: hold.slider.paramName, delta: hold.slider.amount * factor,
+                                    relativeDelta: hold.slider.relativeAmount.map { $0 * factor })
+        }
+        return true
+    }
+
     private func handleKeyDown(keyCode: UInt16, shiftHeld: Bool, optionHeld: Bool, commandHeld: Bool, controlHeld: Bool, isAutorepeat: Bool) -> Bool {
+        if isAutorepeat, wheelHold?.binding.keyCode == keyCode || cropHold?.code == keyCode { return true }
+        if !isAutorepeat { cancelHolds() }
         // Cached, not NSWorkspace.frontmostApplication: this runs on EVERY
         // keystroke inside the synchronous tap, and the workspace call was
         // slow enough that held key-repeat (e.g. arrow-key photo navigation)
@@ -249,8 +350,21 @@ final class Coordinator {
         }
 
         switch action {
+        case .holdSlider(let slider):
+            guard !isAutorepeat, let key = slider.wheelKey else { return false }
+            var flags: CGEventFlags = []
+            if shiftHeld { flags.insert(.maskShift) }
+            if optionHeld { flags.insert(.maskAlternate) }
+            if controlHeld { flags.insert(.maskControl) }
+            let hold = WheelHold(slider: slider, binding: key, flags: flags)
+            wheelHold = hold
+            scheduleToast(for: hold, delay: WheelHold.tapDuration)
         case .adjustSlider(let paramName, let delta, let relativeDelta):
             LightroomURLSender.send(paramName: paramName, delta: delta, relativeDelta: relativeDelta)
+        case .activateTool("Crop"):
+            guard !isAutorepeat else { return true }
+            cropHold = (keyCode, ProcessInfo.processInfo.systemUptime)
+            LightroomURLSender.sendTool(toolName: "Crop")
         case .activateTool(let toolName) where toolName == "AutoStraighten":
             activateAutoStraighten(pid: frontmostPID)
         case .activateTool(let toolName) where toolName == "RotateCropAspect":

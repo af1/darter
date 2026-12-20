@@ -1,10 +1,12 @@
 import Foundation
+import CoreGraphics
 
 enum HotkeyAction: Equatable {
     /// relativeDelta is the step to use for non-raw files (JPG/TIFF), sent
     /// alongside the raw delta so the plugin can pick per file format. nil
     /// for sliders with no relative override.
     case adjustSlider(paramName: String, delta: Double, relativeDelta: Double?)
+    case holdSlider(SliderBinding)
     case activateTool(toolName: String)
     case applyPreset(folder: String, name: String)
     case toggleMasterEnabled
@@ -82,6 +84,10 @@ enum HotkeyMatcher {
         }
 
         for slider in config.sliders {
+            if config.sliderMode == .mouseWheel {
+                if let key = slider.wheelKey { consider(key, .holdSlider(slider)) }
+                continue
+            }
             if let dec = slider.decreaseKey {
                 let m = multiplier(config: config, binding: dec, shiftHeld: shiftHeld, optionHeld: optionHeld, controlHeld: controlHeld)
                 consider(dec, .adjustSlider(paramName: slider.paramName, delta: -slider.amount * m,
@@ -101,6 +107,16 @@ enum HotkeyMatcher {
         }
 
         return best?.action
+    }
+
+    static func wheelScale(config: AppConfig, binding: KeyBinding, flags: CGEventFlags) -> Double? {
+        let shift = flags.contains(.maskShift)
+        let option = flags.contains(.maskAlternate)
+        let control = flags.contains(.maskControl)
+        guard !flags.contains(.maskCommand),
+              keyMatches(binding, config: config, keyCode: binding.keyCode,
+                         shiftHeld: shift, optionHeld: option, controlHeld: control) else { return nil }
+        return multiplier(config: config, binding: binding, shiftHeld: shift, optionHeld: option, controlHeld: control)
     }
 
     /// A step modifier scales one adjustment; holding two at once is a chord

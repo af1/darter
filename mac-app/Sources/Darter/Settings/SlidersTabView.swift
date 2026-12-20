@@ -6,13 +6,20 @@ struct SlidersTabView: View {
     var body: some View {
         Form {
             Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Adjust Lightroom Classic's Develop sliders with your keyboard — no mouse, no clicking into fields.")
-                    Text("With a photo open in the Develop module, press a slider's Decrease or Increase key to nudge it by its Amount. Hold a modifier from the Modifiers section for a smaller or larger step.")
-                        .foregroundStyle(.secondary)
+                Picker("Slider Mode", selection: Binding(
+                    get: { viewModel.config.sliderMode },
+                    set: { viewModel.config.sliderMode = $0; viewModel.commit() }
+                )) {
+                    Text("Dual Key Mode").tag(SliderMode.dualKey)
+                    Text("Mouse Wheel Mode").tag(SliderMode.mouseWheel)
                 }
-                .font(.callout)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .pickerStyle(.segmented)
+                Text(viewModel.config.sliderMode == .dualKey
+                     ? "In Develop, press Decrease or Increase to adjust a slider by its Amount."
+                     : "In Develop, hold a slider’s key and scroll up to increase or down to decrease. A quick tap runs Lightroom’s usual shortcut.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Section("Activate") {
@@ -70,8 +77,12 @@ struct SlidersTabView: View {
                     GridRow {
                         Text("Slider").bold()
                         Text("Amount").bold()
-                        Text("Decrease").bold()
-                        Text("Increase").bold()
+                        if viewModel.config.sliderMode == .mouseWheel {
+                            Text("Hold Key").bold()
+                        } else {
+                            Text("Decrease").bold()
+                            Text("Increase").bold()
+                        }
                     }
                     ForEach(viewModel.config.sliders) { slider in
                         GridRow {
@@ -83,14 +94,21 @@ struct SlidersTabView: View {
                             .textFieldStyle(.roundedBorder)
                             .multilineTextAlignment(.trailing)
                             .frame(width: 70)
-                            KeyCaptureField(binding: Binding(
-                                get: { slider.decreaseKey },
-                                set: { viewModel.setDecreaseKey($0, for: slider) }
-                            ), stealPulse: viewModel.stolenPulses[SettingsViewModel.decSlot(slider)])
-                            KeyCaptureField(binding: Binding(
-                                get: { slider.increaseKey },
-                                set: { viewModel.setIncreaseKey($0, for: slider) }
-                            ), stealPulse: viewModel.stolenPulses[SettingsViewModel.incSlot(slider)])
+                            if viewModel.config.sliderMode == .mouseWheel {
+                                KeyCaptureField(binding: Binding(
+                                    get: { slider.wheelKey },
+                                    set: { viewModel.setWheelKey($0, for: slider) }
+                                ), stealPulse: viewModel.stolenPulses[SettingsViewModel.wheelSlot(slider)])
+                            } else {
+                                KeyCaptureField(binding: Binding(
+                                    get: { slider.decreaseKey },
+                                    set: { viewModel.setDecreaseKey($0, for: slider) }
+                                ), stealPulse: viewModel.stolenPulses[SettingsViewModel.decSlot(slider)])
+                                KeyCaptureField(binding: Binding(
+                                    get: { slider.increaseKey },
+                                    set: { viewModel.setIncreaseKey($0, for: slider) }
+                                ), stealPulse: viewModel.stolenPulses[SettingsViewModel.incSlot(slider)])
+                            }
                         }
                     }
                 }

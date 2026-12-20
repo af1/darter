@@ -20,6 +20,7 @@ import AppKit
 final class FrontmostAppTracker {
     private(set) var bundleID: String?
     private(set) var processID: pid_t?
+    var onActivation: (() -> Void)?
     private var observer: NSObjectProtocol?
 
     init() {
@@ -41,6 +42,7 @@ final class FrontmostAppTracker {
     }
 
     private func update(_ app: NSRunningApplication?) {
+        onActivation?()
         bundleID = app?.bundleIdentifier
         processID = app?.processIdentifier
     }
