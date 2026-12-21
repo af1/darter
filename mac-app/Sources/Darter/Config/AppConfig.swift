@@ -4,8 +4,19 @@ enum SliderMode: String, Codable {
     case dualKey, mouseWheel
 }
 
+struct ToastOptions: Codable, Equatable {
+    var visible = true
+    var verticalPosition = 0.22
+    var size = 1.0
+    var opacity = 0.82
+}
+
 struct AppConfig: Equatable {
+    var toast = ToastOptions()
     var sliderMode: SliderMode = .dualKey
+    var wheelSensitivity = 1.0
+    var trackpadSensitivity = 1.0
+    var reverseScroll = false
     var sliders: [SliderBinding]
     var tools: [ToolBinding]
     var presetSlots: [PresetSlot]
@@ -48,8 +59,17 @@ struct AppConfig: Equatable {
             SliderBinding(displayName: "Crop Angle", paramName: "CropAngle", amount: 0.5,
                            wheelKey: KeyBinding(keyCode: KeyCode.minus),
                            decreaseKey: KeyBinding(keyCode: KeyCode.minus), increaseKey: KeyBinding(keyCode: KeyCode.equals)),
+            SliderBinding(displayName: "Whites", paramName: "Whites", amount: 10),
+            SliderBinding(displayName: "Blacks", paramName: "Blacks", amount: 10),
+            SliderBinding(displayName: "Vibrance", paramName: "Vibrance", amount: 10),
+            SliderBinding(displayName: "Texture", paramName: "Texture", amount: 10),
+            SliderBinding(displayName: "Clarity", paramName: "Clarity", amount: 10),
+            SliderBinding(displayName: "Dehaze", paramName: "Dehaze", amount: 10),
+            SliderBinding(displayName: "Zoom Crop", paramName: "ZoomCrop", amount: 5,
+                          wheelKey: KeyBinding(keyCode: KeyCode.g)),
         ],
         tools: [
+            ToolBinding(displayName: "Shortcut Guide", toolName: "ShortcutGuide", key: KeyBinding(keyCode: KeyCode.slash)),
             ToolBinding(displayName: "Crop", toolName: "Crop", key: KeyBinding(keyCode: KeyCode.tab)),
             ToolBinding(displayName: "Auto Straighten", toolName: "AutoStraighten", key: KeyBinding(keyCode: KeyCode.l)),
             // Only acts while the crop overlay is open (synthesizes
@@ -86,6 +106,7 @@ struct AppConfig: Equatable {
 
 extension AppConfig: Codable {
     private enum CodingKeys: String, CodingKey {
+        case toast, wheelSensitivity, trackpadSensitivity, reverseScroll
         case sliderMode, sliders, tools, presetSlots, masterToggleKey, masterEnabled, smallMultiplier, largeMultiplier
         case smallMultiplierModifier, largeMultiplierModifier
         case arrowNavMode, arrowNavPhotosPerSecond
@@ -93,7 +114,14 @@ extension AppConfig: Codable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        toast = try container.decodeIfPresent(ToastOptions.self, forKey: .toast) ?? ToastOptions()
+        toast.verticalPosition = min(0.95, max(0.05, toast.verticalPosition))
+        toast.size = min(1.5, max(0.75, toast.size))
+        toast.opacity = min(1, max(0.3, toast.opacity))
         sliderMode = try container.decodeIfPresent(SliderMode.self, forKey: .sliderMode) ?? .dualKey
+        wheelSensitivity = try container.decodeIfPresent(Double.self, forKey: .wheelSensitivity) ?? 1
+        trackpadSensitivity = try container.decodeIfPresent(Double.self, forKey: .trackpadSensitivity) ?? 1
+        reverseScroll = try container.decodeIfPresent(Bool.self, forKey: .reverseScroll) ?? false
         sliders = try container.decode([SliderBinding].self, forKey: .sliders)
         // Older saved configs predate the "tools" section entirely.
         tools = try container.decodeIfPresent([ToolBinding].self, forKey: .tools) ?? AppConfig.default.tools
@@ -123,7 +151,11 @@ extension AppConfig: Codable {
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(toast, forKey: .toast)
         try container.encode(sliderMode, forKey: .sliderMode)
+        try container.encode(wheelSensitivity, forKey: .wheelSensitivity)
+        try container.encode(trackpadSensitivity, forKey: .trackpadSensitivity)
+        try container.encode(reverseScroll, forKey: .reverseScroll)
         try container.encode(sliders, forKey: .sliders)
         try container.encode(tools, forKey: .tools)
         try container.encode(presetSlots, forKey: .presetSlots)

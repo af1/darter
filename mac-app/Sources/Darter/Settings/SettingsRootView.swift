@@ -13,6 +13,7 @@ struct SettingsRootView: View {
     private enum Tab: String, CaseIterable {
         case sliders = "Sliders"
         case tools = "Tools"
+        case overlays = "Overlays"
         case presets = "Presets"
     }
     @State private var tab: Tab = .sliders
@@ -26,6 +27,7 @@ struct SettingsRootView: View {
             .labelsHidden()
             .fixedSize()
             .padding(.vertical, 10)
+            .onChange(of: viewModel.config.sliderMode) { _ in onTabChanged?() }
             .onChange(of: tab) { _ in onTabChanged?() }
 
             Divider()
@@ -35,6 +37,8 @@ struct SettingsRootView: View {
                 SlidersTabView(viewModel: viewModel)
             case .tools:
                 ToolsTabView(viewModel: viewModel)
+            case .overlays:
+                OverlaySettings(viewModel: viewModel)
             case .presets:
                 PresetsTabView(viewModel: viewModel)
             }

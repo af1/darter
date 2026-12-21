@@ -28,13 +28,19 @@ enum LightroomURLSender {
         return config
     }()
 
-    static func send(paramName: String, delta: Double, relativeDelta: Double? = nil) {
+    static func send(paramName: String, delta: Double, relativeDelta: Double? = nil, request: String? = nil) {
         var query = [("name", paramName), ("delta", String(delta))]
         if let relativeDelta {
             // The plugin uses this instead of delta for non-raw files.
             query.append(("reldelta", String(relativeDelta)))
         }
+        if let request { query.append(("request", request)) }
         openLightroomURL(query: query)
+    }
+
+    static func requestSlider(_ param: String, request: String, reset: Bool = false) {
+        openLightroomURL(query: [("action", reset ? "resetSlider" : "readSlider"),
+                                 ("name", param), ("request", request)])
     }
 
     static func sendTool(toolName: String) {

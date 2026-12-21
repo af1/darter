@@ -15,12 +15,13 @@ final class SettingsViewModel: ObservableObject {
     @Published private(set) var availablePresets: [AvailablePreset] = []
     @Published private(set) var isRefreshingPresets = false
 
+    private var presetStore = PresetStore()
     private weak var coordinator: Coordinator?
 
     init(coordinator: Coordinator) {
         self.coordinator = coordinator
         self.config = coordinator.config
-        self.availablePresets = PresetStore.load()
+        self.availablePresets = presetStore.loadIfChanged() ?? []
     }
 
     func commit() {
@@ -45,13 +46,15 @@ final class SettingsViewModel: ObservableObject {
 
     func setRelativeAmount(_ amount: Double, for slider: SliderBinding) {
         guard let i = index(of: slider) else { return }
-        config.sliders[i].relativeAmount = amount
+        let mode = config.sliderMode
+        config.sliders[i].setStep(amount, mode: mode, relative: true)
         commit()
     }
 
     func setAmount(_ amount: Double, for slider: SliderBinding) {
         guard let i = index(of: slider) else { return }
-        config.sliders[i].amount = amount
+        let mode = config.sliderMode
+        config.sliders[i].setStep(amount, mode: mode)
         commit()
     }
 
@@ -108,7 +111,9 @@ final class SettingsViewModel: ObservableObject {
         for delay in deadlines {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self else { return }
-                self.availablePresets = PresetStore.load()
+                if let presets = self.presetStore.loadIfChanged(), presets != self.availablePresets {
+                    self.availablePresets = presets
+                }
                 if delay == deadlines.last { self.isRefreshingPresets = false }
             }
         }

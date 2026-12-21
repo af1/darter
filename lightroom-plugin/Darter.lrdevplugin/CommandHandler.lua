@@ -1,7 +1,9 @@
 local LrDevelopController = import 'LrDevelopController'
 local LrApplicationView   = import 'LrApplicationView'
 local LrTasks             = import 'LrTasks'
-local Log                 = require 'Logger'
+local Logging = require 'Logger'
+local Log = Logging.logger
+local zoomCrop = require 'ZoomCrop'
 
 -- Tool shortcuts should work from anywhere in Lightroom: pressing Tab in
 -- the Library switches to Develop and then opens the Crop tool, instead of
@@ -38,6 +40,13 @@ local PARAM_MAP = {
     Highlights  = "Highlights",
     Shadows     = "Shadows",
     Saturation  = "Saturation",
+    Whites      = "Whites",
+    Blacks      = "Blacks",
+    Vibrance    = "Vibrance",
+    Texture     = "Texture",
+    Clarity     = "Clarity",
+    Dehaze      = "Dehaze",
+    ZoomCrop    = "ZoomCrop",
     CropAngle   = "straightenAngle",
 }
 
@@ -142,7 +151,12 @@ end
 -- tell apart.
 local RELATIVE_TEMPERATURE_MAX = 100
 
-local function isRelativeWhiteBalance()
+local function isRelativeWhiteBalance(param, maximum)
+    -- Reuse the range we already need for clamping this exact adjustment.
+    -- Tint still needs a separate Temperature probe.
+    if param == "Temperature" then
+        return maximum <= RELATIVE_TEMPERATURE_MAX
+    end
     local ok, _, max = pcall(LrDevelopController.getRange, "Temperature")
     if not ok or max == nil then
         Log:warnf("Could not read Temperature range; assuming Kelvin")
@@ -152,9 +166,29 @@ local function isRelativeWhiteBalance()
     return max <= RELATIVE_TEMPERATURE_MAX
 end
 
-local function applyDelta(shortName, delta, reldelta)
+-- One local snapshot shared with the menu bar app. The request ID names
+-- the hold and edit sequence, so a delayed reply cannot update another hold.
+local feedbackPath
+local function report(request, param, min, max, value)
+    if not request or not request:match("^[%x%-]+:%d+$") then return end
+    if value == nil then value = LrDevelopController.getValue(param) end
+    if type(value) ~= "number" then return end
+    if not feedbackPath then
+        local paths = import 'LrPathUtils'
+        local library = paths.child(paths.getStandardFilePath('home'), "Library")
+        local support = paths.child(library, "Application Support")
+        feedbackPath = paths.child(paths.child(support, "Darter"), "slider.tsv")
+    end
+    local file = io.open(feedbackPath, "w")
+    if file then
+        file:write(table.concat({ request, param, value, min, max }, "\t"), "\n")
+        file:close()
+    end
+end
+
+local function applyDelta(shortName, delta, reldelta, request, action)
     if LrApplicationView.getCurrentModuleName() ~= "develop" then
-        Log:tracef("Ignoring %s: not in develop module", tostring(shortName))
+        if Logging.traceEnabled then Log:tracef("Ignoring %s: not in develop module", tostring(shortName)) end
         return
     end
 
@@ -164,31 +198,69 @@ local function applyDelta(shortName, delta, reldelta)
         return
     end
 
+    -- Never fall back to the global control if Lightroom is editing a
+    -- mask but no local adjustment or mask selection is available.
+    local toolOK, tool = pcall(LrDevelopController.getSelectedTool)
+    if not toolOK or not tool then return end
+    local masking = tool == "masking" or tool == "local_point_color"
+    if masking then
+        local ok, mask = pcall(LrDevelopController.getSelectedMask)
+        if not ok or not mask or mask == "" then return end
+        if shortName == "Vibrance" or shortName == "CropAngle" or shortName == "ZoomCrop" then return end
+        param = "local_" .. param
+    end
+
+    if shortName == "ZoomCrop" then
+        local ok, err = pcall(function()
+            if action ~= "readSlider" then
+                ensureAdjustmentThreshold()
+                if tool ~= "crop" then LrDevelopController.selectTool("crop") end
+            end
+            local value = zoomCrop(delta, action)
+            if value then report(request, param, 0, 95, value) end
+        end)
+        if not ok then Log:warnf("Zoom Crop failed: %s", tostring(err)) end
+        return
+    end
+
+    -- Reading a value must never open a tool or create an edit.
+    if action == "readSlider" then
+        local ok, err = pcall(function()
+            report(request, param, LrDevelopController.getRange(param))
+        end)
+        if not ok then Log:warnf("Slider read failed: %s", tostring(err)) end
+        return
+    end
+
     ensureAdjustmentThreshold()
 
     -- Only select the crop tool if it isn't already active: re-selecting
     -- the active tool can commit/restart the crop session, which minted an
     -- extra history state on every angle keypress.
     if shortName == "CropAngle" then
-        local okTool, selected = pcall(LrDevelopController.getSelectedTool)
-        if not okTool or selected ~= "crop" then
+        if tool ~= "crop" then
             LrDevelopController.selectTool("crop")
         end
     end
 
-    local effectiveDelta = delta
-    if reldelta ~= nil and isRelativeWhiteBalance() then
-        effectiveDelta = reldelta
-    end
-
     local ok, err = pcall(function()
+        if action == "resetSlider" then
+            LrDevelopController.resetToDefault(param)
+            if request then report(request, param, LrDevelopController.getRange(param)) end
+            return
+        end
         local current = LrDevelopController.getValue(param)
         local min, max = LrDevelopController.getRange(param)
+        local effectiveDelta = delta
+        if reldelta ~= nil and (masking or isRelativeWhiteBalance(param, max)) then
+            effectiveDelta = reldelta
+        end
         local new = current + effectiveDelta
         if new < min then new = min end
         if new > max then new = max end
         LrDevelopController.setValue(param, new)
-        Log:tracef("%s: %s -> %s", param, tostring(current), tostring(new))
+        if request then report(request, param, min, max) end
+        if Logging.traceEnabled then Log:tracef("%s: %s -> %s", param, tostring(current), tostring(new)) end
     end)
 
     if not ok then

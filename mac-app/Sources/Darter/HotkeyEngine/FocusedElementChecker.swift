@@ -12,10 +12,8 @@ import Foundation
 ///      bar, rename, the Help menu search).
 ///   3. A modal dialog is open (Edit Capture Time, Export, rename...).
 ///
-/// All are answered from one query against the SYSTEM-WIDE focused UI element
-/// (who owns keyboard focus right now), so this stays a single AX round trip
-/// -- and it's only made after HotkeyMatcher already matched a bound key,
-/// never on ordinary typing, so there's no per-keystroke cost.
+/// Look up the system-wide focused element only after a shortcut matches.
+/// Query its attributes only when Lightroom owns it.
 enum FocusedElementChecker {
     private static let textInputRoles: Set<String> = [
         kAXTextFieldRole as String,
@@ -46,7 +44,7 @@ enum FocusedElementChecker {
     static func shouldPassThrough(lightroomPID: pid_t) -> Bool {
         // Nothing reports keyboard focus. NSWorkspace already says Lightroom
         // is frontmost, so treat it as ours and intercept.
-        guard let focus = currentFocus() else {
+        guard let focus = currentFocus(lightroomPID: lightroomPID) else {
             return false
         }
 
@@ -85,7 +83,7 @@ enum FocusedElementChecker {
         return false
     }
 
-    private static func currentFocus() -> FocusSnapshot? {
+    private static func currentFocus(lightroomPID: pid_t) -> FocusSnapshot? {
         let system = AXUIElementCreateSystemWide()
 
         var focused: CFTypeRef?
@@ -99,6 +97,12 @@ enum FocusedElementChecker {
         var pid: pid_t = 0
         guard AXUIElementGetPid(element, &pid) == .success else {
             return nil
+        }
+
+        // Preserve the foreign PID for the pass-through decision. Returning
+        // nil here would mean unknown focus and intercept the overlay's key.
+        if pid != lightroomPID {
+            return FocusSnapshot(pid: pid, role: nil, subrole: nil, windowSubrole: nil, windowIsModal: false)
         }
 
         let window = copyElement(element, kAXWindowAttribute as String)

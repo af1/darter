@@ -18,7 +18,7 @@ struct KeyCaptureField: View {
     var body: some View {
         HStack(spacing: 4) {
             Button(action: startCapture) {
-                Text(isCapturing ? "Press a key…" : (binding.map(Self.label(for:)) ?? "Type"))
+                Text(isCapturing ? "Press a key…" : (binding?.label ?? "Type"))
                     .frame(minWidth: 60)
             }
             .buttonStyle(.bordered)
@@ -88,14 +88,5 @@ struct KeyCaptureField: View {
 
     private func clear() {
         binding = nil
-    }
-
-    /// "⇧Tab", "⌥⇧E", or just "Q" -- required modifiers are part of the
-    /// binding's identity, so the label must show them.
-    private static func label(for binding: KeyBinding) -> String {
-        var label = ""
-        if binding.requiresOption { label += "⌥" }
-        if binding.requiresShift { label += "⇧" }
-        return label + KeyCode.displayName(for: binding.keyCode)
     }
 }

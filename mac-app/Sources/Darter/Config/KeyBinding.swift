@@ -11,6 +11,10 @@ struct KeyBinding: Codable, Equatable, Hashable {
     var requiresShift: Bool
     var requiresOption: Bool
 
+    var label: String {
+        (requiresOption ? "⌥" : "") + (requiresShift ? "⇧" : "") + KeyCode.displayName(for: keyCode)
+    }
+
     init(keyCode: UInt16, requiresShift: Bool = false, requiresOption: Bool = false) {
         self.keyCode = keyCode
         self.requiresShift = requiresShift

@@ -42,10 +42,16 @@ final class Coordinator {
         eventTap.onKeyUp = { [weak self] keyCode in
             self?.stopArrowNavigation(keyCode: keyCode)
             guard let self else { return false }
+            if self.guideKey == keyCode {
+                self.guideKey = nil
+                self.guide?.hide()
+                return true
+            }
+            if self.adjustmentArrows.remove(keyCode) != nil { return true }
             if let crop = self.cropHold, crop.code == keyCode {
                 self.cropHold = nil
                 if ProcessInfo.processInfo.systemUptime - crop.started >= WheelHold.tapDuration {
-                    self.confirmCrop()
+                    self.performCropAction(.confirm, after: 0.15)
                 }
                 return true
             }
@@ -53,6 +59,16 @@ final class Coordinator {
         }
         frontmostTracker.onActivation = { [weak self] in self?.cancelHolds() }
         eventTap.onInterrupted = { [weak self] in self?.cancelHolds() }
+        eventTap.onDragStart = { [weak self] event in self?.startDrag(event) ?? false }
+        eventTap.onDrag = { [weak self] event in self?.continueDrag(event) }
+        eventTap.onMiddleClick = { [weak self] flags in
+            self?.resetHeldSlider(flags: flags) ?? false
+        }
+        sliderFeedback = SliderFeedback { [weak self] line in
+            guard let self, let hold = self.wheelHold,
+                  let reading = SliderReading(line, hold: hold) else { return }
+            self.sliderToast?.update(reading)
+        }
         eventTap.onScroll = { [weak self] event in
             self?.handleScroll(event) ?? false
         }
@@ -217,33 +233,54 @@ final class Coordinator {
     private var cropHold: (code: UInt16, started: TimeInterval)?
     private var pendingCrop: UUID?
 
+    private var guide: ShortcutGuide?
+    private var guideKey: UInt16?
+    private var adjustmentArrows = Set<UInt16>()
+    private var dragSession: String?
+    private var lastDragX: CGFloat = 0
+
     private func cancelHolds() {
+        if guideKey != nil { guide?.hide(); guideKey = nil }
+        dragSession = nil
         wheelHold = nil
         cropHold = nil
         pendingCrop = nil
     }
 
-    private func confirmCrop() {
+    private enum CropAction { case confirm, rotate, straighten }
+    private let cropQueue = DispatchQueue(label: "com.andrew.darter.crop", qos: .userInitiated)
+
+    /// Walk the AX tree off the event tap's run loop. A new key, focus
+    /// change or configuration change invalidates the pending action.
+    private func performCropAction(_ action: CropAction, after delay: TimeInterval = 0) {
         guard let pid = frontmostTracker.processID else { return }
         let request = UUID()
         pendingCrop = request
-        // Allow Lightroom to process the last URL before committing. The AX
-        // tree walk can be slow, so keep it off the event tap's run loop.
-        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.15) { [weak self] in
-            guard LightroomUIAutomation.isCropToolActive(pid: pid) else { return }
+        cropQueue.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let button = LightroomUIAutomation.locateAutoStraightenButton(pid: pid) else { return }
             DispatchQueue.main.async {
                 guard let self, self.pendingCrop == request,
                       self.frontmostTracker.bundleID == HotkeyMatcher.lightroomBundleID,
                       self.frontmostTracker.processID == pid,
                       !FocusedElementChecker.shouldPassThrough(lightroomPID: pid) else { return }
                 self.pendingCrop = nil
-                KeySynthesizer.postKey(KeyCode.returnKey, toPid: pid)
+                guard LightroomUIAutomation.isAutoStraightenButton(button) else { return }
+                switch action {
+                case .confirm:
+                    KeySynthesizer.postKey(KeyCode.returnKey, toPid: pid)
+                case .rotate:
+                    EventTapManager.expectSyntheticKey(KeyCode.x)
+                    KeySynthesizer.postKey(KeyCode.x, toPid: pid)
+                case .straighten:
+                    AXUIElementPerformAction(button, kAXPressAction as CFString)
+                }
             }
         }
     }
 
     // MARK: Hold and scroll
 
+    private var sliderFeedback: SliderFeedback?
     private var sliderToast: SliderToast?
     private var wheelHold: WheelHold? {
         didSet {
@@ -252,12 +289,16 @@ final class Coordinator {
     }
 
     private func scheduleToast(for hold: WheelHold, delay: TimeInterval) {
+        guard config.toast.visible else { return }
         // Keep window creation and display queries out of the synchronous tap.
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            guard let self, self.wheelHold?.started == hold.started,
+            guard let self, self.wheelHold?.session == hold.session,
                   let pid = self.frontmostTracker.processID else { return }
             if self.sliderToast == nil { self.sliderToast = SliderToast() }
-            self.sliderToast?.show(hold.slider.displayName, pid: pid)
+            self.sliderToast?.show(hold.slider.displayName, pid: pid, options: self.config.toast)
+            if self.wheelHold?.sequence == 0, let token = self.wheelHold?.beginRequest() {
+                LightroomURLSender.requestSlider(hold.slider.paramName, request: token)
+            }
         }
     }
 
@@ -265,12 +306,25 @@ final class Coordinator {
         guard let hold = wheelHold, hold.binding.keyCode == code else { return false }
         wheelHold = nil
         if hold.shouldConfirmCrop {
-            confirmCrop()
+            performCropAction(.confirm, after: 0.15)
         } else if hold.shouldReplayTap(), frontmostTracker.bundleID == HotkeyMatcher.lightroomBundleID,
            let pid = frontmostTracker.processID, !FocusedElementChecker.shouldPassThrough(lightroomPID: pid) {
             // PID-targeted events bypass the session tap, as in arrow navigation.
             KeySynthesizer.postKey(code, toPid: pid, flags: hold.flags)
         }
+        return true
+    }
+
+    private func resetHeldSlider(flags: CGEventFlags) -> Bool {
+        guard var hold = wheelHold, frontmostTracker.bundleID == HotkeyMatcher.lightroomBundleID,
+              let pid = frontmostTracker.processID,
+              HotkeyMatcher.wheelScale(config: config, binding: hold.binding, flags: flags) != nil,
+              !FocusedElementChecker.shouldPassThrough(lightroomPID: pid) else { return false }
+        hold.reset()
+        let token = hold.beginRequest()
+        wheelHold = hold
+        scheduleToast(for: hold, delay: 0)
+        LightroomURLSender.requestSlider(hold.slider.paramName, request: token, reset: true)
         return true
     }
 
@@ -287,18 +341,71 @@ final class Coordinator {
         }
         let direction = scroll.isDirectionInvertedFromDevice ? -1.0 : 1.0
         guard let steps = wheelHold?.steps(delta: scroll.scrollingDeltaY * direction,
-                                           precise: scroll.hasPreciseScrollingDeltas) else { return false }
+                                           precise: scroll.hasPreciseScrollingDeltas,
+                                           sensitivity: scroll.hasPreciseScrollingDeltas ? config.trackpadSensitivity : config.wheelSensitivity,
+                                           reversed: config.reverseScroll) else { return false }
         if !hold.didScroll { scheduleToast(for: hold, delay: 0) }
-        if steps != 0 {
-            let factor = steps * scale
-            LightroomURLSender.send(paramName: hold.slider.paramName, delta: hold.slider.amount * factor,
-                                    relativeDelta: hold.slider.relativeAmount.map { $0 * factor })
-        }
+        sendSteps(steps, scale: scale)
         return true
     }
 
+    private func sendSteps(_ steps: Double, scale: Double) {
+        guard steps != 0, let hold = wheelHold else { return }
+        let factor = steps * scale
+        LightroomURLSender.send(paramName: hold.slider.paramName, delta: hold.slider.step(for: .mouseWheel) * factor,
+                                relativeDelta: hold.slider.relativeStep(for: .mouseWheel).map { $0 * factor },
+                                request: config.toast.visible ? wheelHold?.beginRequest() : nil)
+    }
+
+    private func adjustmentScale(_ flags: CGEventFlags) -> Double? {
+        guard let hold = wheelHold, frontmostTracker.bundleID == HotkeyMatcher.lightroomBundleID,
+              let pid = frontmostTracker.processID,
+              let scale = HotkeyMatcher.wheelScale(config: config, binding: hold.binding, flags: flags),
+              !FocusedElementChecker.shouldPassThrough(lightroomPID: pid) else { return nil }
+        return scale
+    }
+
+    private func startDrag(_ event: CGEvent) -> Bool {
+        guard let hold = wheelHold, adjustmentScale(event.flags) != nil,
+              let pid = frontmostTracker.processID else { return false }
+        // Let clicks on another app, the Dock or the menu bar pass through.
+        let number = NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
+        guard number > 0, let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(number)) as? [[String: Any]],
+              info.first?[kCGWindowOwnerPID as String] as? pid_t == pid else { return false }
+        lastDragX = event.location.x
+        dragSession = hold.session
+        wheelHold?.startDrag()
+        scheduleToast(for: hold, delay: 0)
+        return true
+    }
+
+    private func continueDrag(_ event: CGEvent) {
+        guard let session = dragSession, wheelHold?.session == session else { return }
+        let dx = event.location.x - lastDragX
+        lastDragX = event.location.x
+        guard let steps = wheelHold?.dragSteps(dx), steps != 0,
+              let scale = adjustmentScale(event.flags) else { return }
+        sendSteps(steps, scale: scale)
+    }
+
     private func handleKeyDown(keyCode: UInt16, shiftHeld: Bool, optionHeld: Bool, commandHeld: Bool, controlHeld: Bool, isAutorepeat: Bool) -> Bool {
-        if isAutorepeat, wheelHold?.binding.keyCode == keyCode || cropHold?.code == keyCode { return true }
+        if isAutorepeat, wheelHold?.binding.keyCode == keyCode || cropHold?.code == keyCode || guideKey == keyCode { return true }
+        if !isAutorepeat { adjustmentArrows.remove(keyCode) }
+        if let hold = wheelHold, let step = WheelHold.arrowStep(keyCode) {
+            var flags: CGEventFlags = []
+            if shiftHeld { flags.insert(.maskShift) }
+            if optionHeld { flags.insert(.maskAlternate) }
+            if controlHeld { flags.insert(.maskControl) }
+            if commandHeld { flags.insert(.maskCommand) }
+            if let scale = adjustmentScale(flags) {
+                adjustmentArrows.insert(keyCode)
+                wheelHold?.markUsed(adjusted: true)
+                if !hold.didScroll { scheduleToast(for: hold, delay: 0) }
+                sendSteps(step, scale: scale)
+                return true
+            }
+        }
+        if isAutorepeat && adjustmentArrows.contains(keyCode) { return true }
         if !isAutorepeat { cancelHolds() }
         // Cached, not NSWorkspace.frontmostApplication: this runs on EVERY
         // keystroke inside the synchronous tap, and the workspace call was
@@ -361,14 +468,24 @@ final class Coordinator {
             scheduleToast(for: hold, delay: WheelHold.tapDuration)
         case .adjustSlider(let paramName, let delta, let relativeDelta):
             LightroomURLSender.send(paramName: paramName, delta: delta, relativeDelta: relativeDelta)
+        case .activateTool("ShortcutGuide"):
+            guard !isAutorepeat, let pid = frontmostPID else { return true }
+            guideKey = keyCode
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.guideKey == keyCode else { return }
+                if self.guide == nil { self.guide = ShortcutGuide() }
+                self.guide?.show(self.config, pid: pid)
+            }
         case .activateTool("Crop"):
             guard !isAutorepeat else { return true }
             cropHold = (keyCode, ProcessInfo.processInfo.systemUptime)
             LightroomURLSender.sendTool(toolName: "Crop")
         case .activateTool(let toolName) where toolName == "AutoStraighten":
-            activateAutoStraighten(pid: frontmostPID)
+            LightroomURLSender.sendTool(toolName: "Crop")
+            // Give Lightroom time to render the panel before locating Auto.
+            performCropAction(.straighten, after: 0.3)
         case .activateTool(let toolName) where toolName == "RotateCropAspect":
-            rotateCropAspect(pid: frontmostPID)
+            performCropAction(.rotate)
         case .activateTool(let toolName) where toolName == "WhiteBalancePicker":
             // No SDK hook; synthesize Lightroom's native W. Safe from any
             // module -- W natively jumps to Develop and arms the eyedropper.
@@ -385,33 +502,6 @@ final class Coordinator {
             config.masterEnabled.toggle()
         }
         return true
-    }
-
-    /// Goes through the plugin (SDK) to open the Crop tool -- reliable and
-    /// consistent with everything else -- then, once the crop panel has had
-    /// a moment to render, presses the real "Auto" button via Accessibility.
-    /// See LightroomUIAutomation for why this one action can't go through
-    /// the plugin at all.
-    private func activateAutoStraighten(pid: pid_t?) {
-        LightroomURLSender.sendTool(toolName: "Crop")
-        guard let pid else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            _ = LightroomUIAutomation.pressAutoStraightenButton(pid: pid)
-        }
-    }
-
-    /// "Rotate crop aspect" has neither an SDK hook nor an AX button -- it
-    /// only exists as Lightroom's native X shortcut while the crop overlay
-    /// is open. So: confirm the crop tool is actually active (outside it, X
-    /// means "reject photo" -- never send it blind), then synthesize X.
-    private func rotateCropAspect(pid: pid_t?) {
-        guard let pid else { return }
-        DispatchQueue.main.async {
-            if LightroomUIAutomation.isCropToolActive(pid: pid) {
-                EventTapManager.expectSyntheticKey(KeyCode.x)
-                KeySynthesizer.postKey(CGKeyCode(KeyCode.x), toPid: pid)
-            }
-        }
     }
 
     /// For actions with no SDK hook but a native Lightroom shortcut: post

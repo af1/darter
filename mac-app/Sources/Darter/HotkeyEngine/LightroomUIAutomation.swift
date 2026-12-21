@@ -15,22 +15,9 @@ import Foundation
 /// "Automatically straighten the photo." No mouse movement -- AXPress
 /// invokes the button's action programmatically.
 enum LightroomUIAutomation {
-    static func pressAutoStraightenButton(pid: pid_t) -> Bool {
-        guard let button = locateAutoStraightenButton(pid: pid) else { return false }
-        AXUIElementPerformAction(button, kAXPressAction as CFString)
-        return true
-    }
-
-    /// The crop panel's Auto button only exists in the accessibility tree
-    /// while the Crop tool is open -- which makes it a reliable "is the crop
-    /// overlay active?" probe. Used to guard actions that are only safe in
-    /// crop mode (e.g. synthesizing X for rotate-crop-aspect: outside the
-    /// crop overlay, X means "reject photo" in Lightroom).
-    static func isCropToolActive(pid: pid_t) -> Bool {
-        locateAutoStraightenButton(pid: pid) != nil
-    }
-
-    private static func locateAutoStraightenButton(pid: pid_t) -> AXUIElement? {
+    /// This button only exists in the Crop panel. Locating it also lets us
+    /// guard shortcuts like X, which rejects a photo outside Crop.
+    static func locateAutoStraightenButton(pid: pid_t) -> AXUIElement? {
         let axApp = AXUIElementCreateApplication(pid)
         guard let windows = attribute(axApp, kAXWindowsAttribute) as? [AXUIElement] else {
             return nil
@@ -43,15 +30,19 @@ enum LightroomUIAutomation {
         return nil
     }
 
+    /// The panel may have closed while the background search was running.
+    /// Revalidate the located element without walking the tree a second time.
+    static func isAutoStraightenButton(_ element: AXUIElement) -> Bool {
+        guard let role = attribute(element, kAXRoleAttribute) as? String, role == "AXButton",
+              let title = attribute(element, kAXTitleAttribute) as? String, title == "Auto",
+              let help = attribute(element, kAXHelpAttribute) as? String else { return false }
+        return help.localizedCaseInsensitiveContains("straighten")
+    }
+
     private static func findAutoStraightenButton(in element: AXUIElement, depth: Int) -> AXUIElement? {
         guard depth < 30 else { return nil }
 
-        if let role = attribute(element, kAXRoleAttribute) as? String, role == "AXButton",
-           let title = attribute(element, kAXTitleAttribute) as? String, title == "Auto",
-           let help = attribute(element, kAXHelpAttribute) as? String,
-           help.localizedCaseInsensitiveContains("straighten") {
-            return element
-        }
+        if isAutoStraightenButton(element) { return element }
 
         guard let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement] else {
             return nil

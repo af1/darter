@@ -65,7 +65,13 @@ final class ConfigStore {
         // configs pick up new bindings without needing a manual reset.
         let existingParamNames = Set(config.sliders.map(\.paramName))
         for defaultSlider in AppConfig.default.sliders where !existingParamNames.contains(defaultSlider.paramName) {
-            config.sliders.append(defaultSlider)
+            var added = defaultSlider
+            if let key = added.wheelKey,
+               config.tools.contains(where: { $0.key == key }) ||
+               config.sliders.contains(where: { $0.wheelKey == key }) || config.masterToggleKey == key {
+                added.wheelKey = nil
+            }
+            config.sliders.append(added)
         }
 
         // Seed the non-raw white-balance step for configs saved before that
@@ -84,7 +90,13 @@ final class ConfigStore {
 
         let existingToolNames = Set(config.tools.map(\.toolName))
         for defaultTool in AppConfig.default.tools where !existingToolNames.contains(defaultTool.toolName) {
-            config.tools.append(defaultTool)
+            var added = defaultTool
+            if let key = added.key,
+               config.tools.contains(where: { $0.key == key }) || config.masterToggleKey == key ||
+               config.sliders.contains(where: { $0.wheelKey == key || $0.decreaseKey == key || $0.increaseKey == key }) {
+                added.key = nil
+            }
+            config.tools.append(added)
         }
 
         return config

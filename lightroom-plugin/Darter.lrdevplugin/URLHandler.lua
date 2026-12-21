@@ -1,5 +1,6 @@
 local LrTasks       = import 'LrTasks'
-local Log           = require 'Logger'
+local Logging = require 'Logger'
+local Log = Logging.logger
 local CommandHandler = require 'CommandHandler'
 local PresetHandler  = require 'PresetHandler'
 
@@ -26,7 +27,7 @@ end
 local handler = {}
 
 function handler.URLHandler(url)
-    Log:tracef("Received URL: %s", url)
+    if Logging.traceEnabled then Log:tracef("Received URL: %s", url) end
 
     local params = parseQuery(url)
 
@@ -55,13 +56,14 @@ function handler.URLHandler(url)
     local delta = tonumber(params.delta)
     local reldelta = tonumber(params.reldelta) -- optional; nil unless present
 
-    if name == nil or delta == nil then
+    local command = params.action == "readSlider" or params.action == "resetSlider"
+    if name == nil or (delta == nil and not command) then
         Log:warnf("Malformed URL, missing name/delta: %s", url)
         return
     end
 
     LrTasks.startAsyncTask(function()
-        CommandHandler.applyDelta(name, delta, reldelta)
+        CommandHandler.applyDelta(name, delta, reldelta, params.request, params.action)
     end)
 end
 

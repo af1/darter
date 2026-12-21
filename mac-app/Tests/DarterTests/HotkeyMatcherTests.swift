@@ -86,10 +86,12 @@ extension HotkeyMatcherTests {
         XCTAssertNil(match(KeyCode.one))
         config.sliderMode = .mouseWheel
         let keys = [KeyCode.q, KeyCode.a, KeyCode.e, KeyCode.d, KeyCode.z, KeyCode.c, KeyCode.b, KeyCode.minus]
-        XCTAssertEqual(config.sliders.count, keys.count)
+        XCTAssertEqual(config.sliders.compactMap { $0.wheelKey }.count, keys.count + 1)
         for (key, slider) in zip(keys, config.sliders) {
             XCTAssertEqual(match(key), .holdSlider(slider))
         }
+        XCTAssertEqual(match(KeyCode.g), .holdSlider(config.sliders.last!))
+        XCTAssertEqual(match(KeyCode.slash), .activateTool(toolName: "ShortcutGuide"))
         XCTAssertNil(match(KeyCode.w))
         XCTAssertEqual(match(KeyCode.tab), .activateTool(toolName: "Crop"))
         XCTAssertEqual(match(KeyCode.tab, shift: true), .activateTool(toolName: "RotateCropAspect"))

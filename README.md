@@ -21,17 +21,37 @@ for the downloadable build.
 
 ### Slider modes
 
-Choose one mode in **Settings → Sliders**. Each mode remembers its own keys.
-Both use the same step sizes and modifiers. Tool and preset shortcuts work in either mode.
+Choose one mode in **Settings → Sliders**. Each mode remembers its own keys
+and step sizes. Both share modifier settings. Tool and preset shortcuts work in either mode.
 
 - **Dual Key Mode** is the default. Press one key to decrease and another to increase.
 - **Mouse Wheel Mode** uses one key per slider. For example, hold **Q** and roll
   the wheel up to warm the photo or down to cool it. You can also scroll on a
-  trackpad. A small toast shows the active slider near the bottom of the screen.
+  trackpad, drag horizontally over the photo, or press arrow keys while
+  holding the slider key. Right and Up increase, Left and Down decrease.
+  The toast shows the slider’s value and position in its range.
+  Middle-click while holding the key to reset just that slider.
   Release the key to resume normal scrolling. A quick tap without
   scrolling invokes Lightroom’s usual shortcut.
 
-Release the **Crop Angle** key after scrolling to confirm the crop. In either
+In Mouse Wheel Mode, tune wheel and trackpad sensitivity separately or
+reverse the direction for both. Devices reporting precise pixel scrolling
+use the trackpad setting. Update both the app and plug-in for live values
+and reset support.
+
+Hold **/** to see your shortcuts. Change the guide key in **Settings → Tools**.
+Use **Settings → Overlays** to show or hide the toast and adjust its height,
+size and background opacity.
+
+In Masking, select a mask to adjust it with either mode. The toast labels
+local values with **Mask**. Vibrance and crop adjustments are unavailable
+while masking. Close Masking to adjust the whole photo.
+
+Hold **G** in Mouse Wheel Mode to zoom the crop around its current center.
+The step is a percentage of the largest crop that fits at that center and
+aspect ratio. Middle-click to return to that largest frame.
+
+Release the **Zoom Crop** or **Crop Angle** key after adjusting to confirm the crop. In either
 mode, tap **Crop** (Tab by default) to leave it open, or hold it while cropping
 and release to confirm.
 
@@ -47,9 +67,12 @@ and release to confirm.
 | Shadows | C | V | C | 10 |
 | Saturation | B | N | B | 10 |
 | Crop Angle | - | = | - | 0.5 |
+| Zoom Crop | Unbound | Unbound | G | 5 |
+| Whites, Blacks, Vibrance, Texture, Clarity, Dehaze | Unbound | Unbound | Unbound | 10 |
 
 | Tool | Key |
 |---|---|
+| Shortcut Guide | Hold / |
 | Crop | Tab |
 | Auto Straighten | L |
 | Rotate Crop Aspect | ⇧Tab |

@@ -16,10 +16,21 @@ struct SlidersTabView: View {
                 .pickerStyle(.segmented)
                 Text(viewModel.config.sliderMode == .dualKey
                      ? "In Develop, press Decrease or Increase to adjust a slider by its Amount."
-                     : "In Develop, hold a slider’s key and scroll up to increase or down to decrease. A quick tap runs Lightroom’s usual shortcut.")
+                     : "In Develop, hold a key and scroll, drag left or right, or use the arrow keys. Middle-click to reset. A quick tap runs Lightroom’s usual shortcut.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if viewModel.config.sliderMode == .mouseWheel {
+                Section("Scrolling") {
+                    sensitivity("Mouse wheel", \.wheelSensitivity)
+                    sensitivity("Trackpad", \.trackpadSensitivity)
+                    Toggle("Reverse scroll direction", isOn: Binding(
+                        get: { viewModel.config.reverseScroll },
+                        set: { viewModel.config.reverseScroll = $0; viewModel.commit() }
+                    ))
+                }
             }
 
             Section("Activate") {
@@ -73,6 +84,9 @@ struct SlidersTabView: View {
             }
 
             Section("Sliders") {
+                Text("Each mode saves its own amounts. With a mask selected, compatible sliders adjust the mask.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Grid(alignment: .leading, horizontalSpacing: 32, verticalSpacing: 12) {
                     GridRow {
                         Text("Slider").bold()
@@ -88,7 +102,7 @@ struct SlidersTabView: View {
                         GridRow {
                             Text(slider.displayName)
                             TextField("", value: Binding(
-                                get: { slider.amount },
+                                get: { slider.step(for: viewModel.config.sliderMode) },
                                 set: { viewModel.setAmount($0, for: slider) }
                             ), format: .number)
                             .textFieldStyle(.roundedBorder)
@@ -117,5 +131,21 @@ struct SlidersTabView: View {
 
         }
         .formStyle(.grouped)
+    }
+
+    private func sensitivity(_ title: String, _ key: WritableKeyPath<AppConfig, Double>) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Slider(value: Binding(
+                get: { viewModel.config[keyPath: key] },
+                set: { viewModel.config[keyPath: key] = $0; viewModel.commit() }
+            ), in: 0.25...3, step: 0.25)
+            .accessibilityLabel(title + " sensitivity")
+            .frame(width: 190)
+            Text(viewModel.config[keyPath: key].formatted() + "×")
+                .monospacedDigit()
+                .frame(width: 55, alignment: .trailing)
+        }
     }
 }

@@ -8,8 +8,10 @@ struct ToolsTabView: View {
 
     var body: some View {
         Form {
-            Section("Open Tool") {
+            Section("Tools and Shortcuts") {
                 ToolsSectionView(viewModel: viewModel)
+                Text("Hold the Shortcut Guide key to see your current bindings over Lightroom.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Section("Photo Navigation") {
@@ -48,7 +50,7 @@ struct ToolsTabView: View {
             }
 
             Section("White Balance — non-raw files") {
-                Text("On JPG, TIFF and other non-raw files, Temperature and Tint use a relative −100…100 scale instead of Kelvin, so they take a much smaller step. The main Amount on the Sliders tab is used for raw files.")
+                Text("On JPG, TIFF and other non-raw files, Temperature and Tint use a relative −100…100 scale instead of Kelvin, so they take a much smaller step. These steps apply to the selected slider mode. Raw files use Amount on the Sliders tab.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -58,7 +60,7 @@ struct ToolsTabView: View {
                         Text("\(slider.displayName) step")
                         Spacer()
                         TextField("", value: Binding(
-                            get: { slider.relativeAmount ?? 0 },
+                            get: { slider.relativeStep(for: viewModel.config.sliderMode) ?? 0 },
                             set: { viewModel.setRelativeAmount($0, for: slider) }
                         ), format: .number)
                         .textFieldStyle(.roundedBorder)

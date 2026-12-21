@@ -14,7 +14,9 @@ struct AvailablePreset: Identifiable, Equatable, Hashable {
 /// ~/Library/Application Support/Darter/presets.tsv (folder<TAB>name per
 /// line). The plugin (re)writes this whenever the Mac app asks it to via the
 /// listPresets URL command.
-enum PresetStore {
+struct PresetStore {
+    private var lastExport: Data?
+
     static var fileURL: URL {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return appSupport
@@ -22,10 +24,12 @@ enum PresetStore {
             .appendingPathComponent("presets.tsv")
     }
 
-    static func load() -> [AvailablePreset] {
-        guard let text = try? String(contentsOf: fileURL, encoding: .utf8) else {
-            return []
-        }
+    /// Lightroom rewrites the file even when nothing changed. Compare bytes
+    /// before parsing or sorting, and keep polling through transient read errors.
+    mutating func loadIfChanged(from url: URL = Self.fileURL) -> [AvailablePreset]? {
+        guard let data = try? Data(contentsOf: url), data != lastExport,
+              !data.isEmpty, let text = String(data: data, encoding: .utf8) else { return nil }
+        lastExport = data
         var presets: [AvailablePreset] = []
         for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
             let parts = line.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
@@ -33,7 +37,7 @@ enum PresetStore {
             presets.append(AvailablePreset(folder: String(parts[0]), name: String(parts[1])))
         }
         return presets.sorted { a, b in
-            let pa = folderPriority(a.folder), pb = folderPriority(b.folder)
+            let pa = Self.folderPriority(a.folder), pb = Self.folderPriority(b.folder)
             if pa != pb { return pa < pb }
             if a.folder != b.folder { return a.folder < b.folder }
             return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending

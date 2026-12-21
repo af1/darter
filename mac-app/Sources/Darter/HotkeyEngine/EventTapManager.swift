@@ -21,6 +21,11 @@ final class EventTapManager {
     var onKeyDown: ((_ keyCode: UInt16, _ shiftHeld: Bool, _ optionHeld: Bool, _ commandHeld: Bool, _ controlHeld: Bool, _ isAutorepeat: Bool) -> Bool)?
 
     var onKeyUp: ((_ keyCode: UInt16) -> Bool)?
+    var onDragStart: ((CGEvent) -> Bool)?
+    var onDrag: ((CGEvent) -> Void)?
+    private var consumingDrag = false
+    var onMiddleClick: ((CGEventFlags) -> Bool)?
+    private var consumingMiddleClick = false
     var onScroll: ((CGEvent) -> Bool)?
     var onInterrupted: (() -> Void)?
 
@@ -114,9 +119,9 @@ final class EventTapManager {
     }
 
     private func createTap() {
-        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
-            | CGEventMask(1 << CGEventType.keyUp.rawValue)
-            | CGEventMask(1 << CGEventType.scrollWheel.rawValue)
+        let events: [CGEventType] = [.keyDown, .keyUp, .scrollWheel, .otherMouseDown, .otherMouseUp,
+                                     .leftMouseDown, .leftMouseDragged, .leftMouseUp]
+        let mask = events.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
         EventTapManager.activeInstance = self
 
         guard let tap = CGEvent.tapCreate(
@@ -162,12 +167,38 @@ final class EventTapManager {
         }
 
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            instance.consumingDrag = false
             instance.onInterrupted?()
             // Same guard as checkHealth(): a deliberate suspend must not be
             // undone here. (tapDisabledByUserInput can fire as a result of
             // our own tapEnable(false) call.)
             if let tap = instance.eventTap, !instance.isSuspended {
                 CGEvent.tapEnable(tap: tap, enable: true)
+            }
+            return Unmanaged.passRetained(event)
+        }
+
+        // Own the entire click once its down event has been consumed, even
+        // if the slider key is released before the mouse button.
+        if type == .leftMouseDown {
+            instance.consumingDrag = instance.onDragStart?(event) == true
+            return instance.consumingDrag ? nil : Unmanaged.passRetained(event)
+        }
+        if instance.consumingDrag {
+            if type == .leftMouseDragged { instance.onDrag?(event); return nil }
+            if type == .leftMouseUp { instance.consumingDrag = false; return nil }
+        }
+
+        if type == .otherMouseDown || type == .otherMouseUp {
+            guard event.getIntegerValueField(.mouseEventButtonNumber) == 2 else {
+                return Unmanaged.passRetained(event)
+            }
+            if type == .otherMouseDown {
+                instance.consumingMiddleClick = instance.onMiddleClick?(event.flags) == true
+                if instance.consumingMiddleClick { return nil }
+            } else if instance.consumingMiddleClick {
+                instance.consumingMiddleClick = false
+                return nil
             }
             return Unmanaged.passRetained(event)
         }

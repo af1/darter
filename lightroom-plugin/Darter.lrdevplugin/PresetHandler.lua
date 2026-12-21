@@ -2,7 +2,8 @@ local LrApplication       = import 'LrApplication'
 local LrDevelopController = import 'LrDevelopController'
 local LrPathUtils         = import 'LrPathUtils'
 local LrFileUtils         = import 'LrFileUtils'
-local Log                 = require 'Logger'
+local Logging = require 'Logger'
+local Log = Logging.logger
 
 -- Shared file the Mac app reads to populate its preset pickers. Written to
 -- the same Application Support dir the Mac app keeps its own config in, so
@@ -48,7 +49,7 @@ local function listPresets()
     file:write(table.concat(lines, "\n"))
     file:write("\n")
     file:close()
-    Log:tracef("Wrote %d presets to %s", #lines, path)
+    if Logging.traceEnabled then Log:tracef("Wrote %d presets to %s", #lines, path) end
 end
 
 -- Apply a preset identified by folder name + preset name to the current
@@ -76,7 +77,7 @@ local function applyPreset(folderName, presetName)
     local catalog = LrApplication.activeCatalog()
     local photo = catalog:getTargetPhoto()
     if photo == nil then
-        Log:trace("applyPreset: no target photo")
+        if Logging.traceEnabled then Log:trace("applyPreset: no target photo") end
         return
     end
 

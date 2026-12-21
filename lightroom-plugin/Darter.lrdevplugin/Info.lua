@@ -4,5 +4,5 @@ return {
     LrPluginName        = "Darter",
     LrToolkitIdentifier = "com.andrew.darter.lightroom",
     URLHandler          = "URLHandler.lua",
-    VERSION             = { major = 0, minor = 7, revision = 0 },
+    VERSION             = { major = 0, minor = 8, revision = 0 },
 }

@@ -1,4 +1,4 @@
-Darter 0.7.0 — Shortcuts for Lightroom Classic
+Darter 0.8.0 — Shortcuts for Lightroom Classic
 ======================================================
 
 Try Mouse Wheel Mode
@@ -8,18 +8,32 @@ Settings > Sliders > Mouse Wheel Mode. Open a photo in Develop.
 
 Hold Q and scroll up to warm the photo or down to cool it. Release Q
 to scroll normally. Try E for Exposure or A for Tint. You can use a
-mouse wheel or trackpad anywhere over the photo.
+mouse wheel or trackpad anywhere over the photo. With a slider key held,
+drag horizontally or tap the arrow keys. Right and Up increase the value.
 
-A small label shows which slider you’re adjusting. Hold Option for
+Hold G to zoom the crop around its center and release to confirm.
+Hold / to see active shortcuts. Change the guide key in Settings > Tools.
+Use Settings > Overlays to change the toast’s size, position and opacity.
+
+Select a mask in Masking to adjust it with either slider mode. The toast
+labels local adjustments with Mask. Close Masking to adjust the whole
+photo or use Vibrance and the crop controls.
+
+A small toast shows the slider, live value and position. Middle-click
+while holding its key to reset that slider. Use Settings > Sliders to
+reverse direction or set mouse wheel and trackpad sensitivity. Devices
+that send precise pixel scrolling use the trackpad setting.
+
+Hold Option for
 smaller steps or Shift for larger ones. A quick tap still runs
 Lightroom’s usual shortcut.
 
 Prefer two keys per slider? Choose Dual Key Mode, the default.
-Each mode remembers its keys. Tool shortcuts work in both.
+Each mode remembers its keys and amounts. Tool shortcuts work in both.
 
 Requires Lightroom Classic and an Apple silicon Mac with macOS 13 or later.
-If you already have Darter 0.6.5, quit Darter, replace Darter.app in
-Applications and reopen it. You can keep your existing plug-in.
+If you already have Darter, quit Darter and Lightroom Classic, replace
+both the app and the plug-in in their existing locations, then reopen them.
 
 There are two pieces to install: a small Lightroom plugin, and the menu bar
 app. About 3 minutes total.
@@ -104,6 +118,7 @@ Mouse Wheel Mode
 
   Q Temperature    A Tint       E Exposure      D Contrast
   Z Highlights     C Shadows    B Saturation    - Crop Angle
+  G Zoom Crop
 
 Dual Key Mode (default, decrease / increase)
 
@@ -116,7 +131,10 @@ Dual Key Mode (default, decrease / increase)
   Saturation    B / N     (step: 10)
   Crop Angle    - / =     (step: 0.5)
 
-Both modes use the same step sizes and modifiers.
+Whites, Blacks, Vibrance, Texture, Clarity and Dehaze start unbound.
+Assign keys in either mode. Each starts with a step of 10.
+
+Both modes share modifiers.
   Hold Option  = smaller change (x0.5)
   Hold Shift   = larger change  (x2.5)
   Shift+Esc    = turn all shortcuts on/off
