@@ -162,8 +162,11 @@ final class EventTapManager {
     }
 
     private static func handle(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        // Quartz releases the incoming event after the callback. Returning
+        // that same event must not add another retain.
+        let original = Unmanaged.passUnretained(event)
         guard let instance = activeInstance else {
-            return Unmanaged.passRetained(event)
+            return original
         }
 
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
@@ -175,14 +178,14 @@ final class EventTapManager {
             if let tap = instance.eventTap, !instance.isSuspended {
                 CGEvent.tapEnable(tap: tap, enable: true)
             }
-            return Unmanaged.passRetained(event)
+            return original
         }
 
         // Own the entire click once its down event has been consumed, even
         // if the slider key is released before the mouse button.
         if type == .leftMouseDown {
             instance.consumingDrag = instance.onDragStart?(event) == true
-            return instance.consumingDrag ? nil : Unmanaged.passRetained(event)
+            return instance.consumingDrag ? nil : original
         }
         if instance.consumingDrag {
             if type == .leftMouseDragged { instance.onDrag?(event); return nil }
@@ -191,7 +194,7 @@ final class EventTapManager {
 
         if type == .otherMouseDown || type == .otherMouseUp {
             guard event.getIntegerValueField(.mouseEventButtonNumber) == 2 else {
-                return Unmanaged.passRetained(event)
+                return original
             }
             if type == .otherMouseDown {
                 instance.consumingMiddleClick = instance.onMiddleClick?(event.flags) == true
@@ -200,21 +203,21 @@ final class EventTapManager {
                 instance.consumingMiddleClick = false
                 return nil
             }
-            return Unmanaged.passRetained(event)
+            return original
         }
 
         if type == .keyUp {
             if instance.onKeyUp?(UInt16(event.getIntegerValueField(.keyboardEventKeycode))) == true { return nil }
-            return Unmanaged.passRetained(event)
+            return original
         }
 
         if type == .scrollWheel {
             if instance.onScroll?(event) == true { return nil }
-            return Unmanaged.passRetained(event)
+            return original
         }
 
         guard type == .keyDown else {
-            return Unmanaged.passRetained(event)
+            return original
         }
 
         let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
@@ -233,7 +236,7 @@ final class EventTapManager {
         // Lightroom see a held arrow and start its own runaway repeat.
         if !isAutorepeat, keyCode == suppressKeyCode, ProcessInfo.processInfo.systemUptime < suppressUntil {
             suppressKeyCode = nil
-            return Unmanaged.passRetained(event)
+            return original
         }
         let flags = event.flags
         let shiftHeld = flags.contains(.maskShift)
@@ -246,6 +249,6 @@ final class EventTapManager {
             return nil
         }
 
-        return Unmanaged.passRetained(event)
+        return original
     }
 }

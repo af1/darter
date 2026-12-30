@@ -166,6 +166,9 @@ open Darter.app
 That produces `mac-app/Darter.app`. Because you built it locally it has no
 quarantine flag, so Gatekeeper won't block it.
 
+To install the build in Applications, quit Darter and run `./scripts/install-app.sh`.
+The installer refuses to replace a newer release with an older one.
+
 Then install the plugin from `lightroom-plugin/Darter.lrdevplugin` as described
 above.
 

@@ -1,4 +1,4 @@
-Darter 0.8.0 — Shortcuts for Lightroom Classic
+Darter 0.9.1 — Shortcuts for Lightroom Classic
 ======================================================
 
 Try Mouse Wheel Mode
